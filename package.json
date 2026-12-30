@@ -1,0 +1,9 @@
+{
+  "name": "ahmedabad-metro-simulator",
+  "version": "1.0.0",
+  "description": "A playable 3D driving game in which you operate a three-coach metro train from Vastral Gam to Thaltej Gam in Ahmedabad.",
+  "type": "module",
+  "scripts": {
+    "start": "npx serve ."
+  }
+}

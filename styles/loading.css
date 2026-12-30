@@ -1,0 +1,39 @@
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #07101d;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+}
+
+#loading h2 {
+  letter-spacing: .18em;
+  font-weight: 700;
+}
+
+#bar {
+  width: 260px;
+  height: 6px;
+  background: #15243d;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+#bar i {
+  display: block;
+  height: 100%;
+  width: 10%;
+  background: linear-gradient(90deg, #1d6fe0, #6fc0ff);
+  transition: width .3s;
+}
+
+#loadmsg {
+  color: #9fb4d4;
+  max-width: 460px;
+}

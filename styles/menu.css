@@ -1,0 +1,92 @@
+#menu {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  padding: 4vw;
+  background: linear-gradient(90deg, rgba(4, 10, 22, .92), rgba(4, 10, 22, .35) 55%, transparent);
+  overflow: auto;
+}
+
+#menu .box {
+  width: 380px;
+  max-width: 100%;
+  margin: auto 0;
+}
+
+#menu h1 {
+  font-size: 40px;
+  line-height: 1.05;
+  margin: 6px 0;
+}
+
+#menu .gu {
+  color: #7fb6ff;
+  font-size: 17px;
+}
+
+#menu .btns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 20px 0;
+}
+
+#menu .btns button {
+  text-align: left;
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#menu .btns button.main {
+  background: #1763cf;
+  border-color: #69a8ff;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+#menu small {
+  color: #90a4c4;
+}
+
+#sub {
+  padding: 14px;
+}
+
+#sub table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#sub td {
+  padding: 3px 6px;
+  border-bottom: 1px solid #21354f;
+}
+
+#sub label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 7px 0;
+  gap: 12px;
+}
+
+#sub select,
+#sub input {
+  background: #14233b;
+  color: #eaf2ff;
+  border: 1px solid #2d466e;
+  border-radius: 6px;
+  padding: 4px;
+}
+
+kbd {
+  background: #1b2d4a;
+  border: 1px solid #3a5784;
+  border-radius: 4px;
+  padding: 0 6px;
+  font: 12px ui-monospace, monospace;
+}
