@@ -1,17 +1,21 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ahmedabad Metro Simulator</title>
-  <meta name="claude:search" content="A playable 3D driving game in which you operate a three-coach metro train from Vastral Gam to Thaltej Gam in Ahmedabad. Drive with the keyboard, obey speed limits and signals, stop at platforms and work the doors. Unofficial train simulator with a compressed, simplified track layout.">
+  <meta name="claude:search"
+    content="A playable 3D driving game in which you operate a three-coach metro train from Vastral Gam to Thaltej Gam in Ahmedabad. Drive with the keyboard, obey speed limits and signals, stop at platforms and work the doors. Unofficial train simulator with a compressed, simplified track layout.">
   <link rel="stylesheet" href="styles/base.css">
   <link rel="stylesheet" href="styles/loading.css">
   <link rel="stylesheet" href="styles/menu.css">
   <link rel="stylesheet" href="styles/hud.css">
   <link rel="stylesheet" href="styles/network.css">
   <link rel="stylesheet" href="styles/career.css">
+  <link rel="stylesheet" href="styles/occ.css">
 </head>
+
 <body>
   <canvas id="view"></canvas>
 
@@ -25,19 +29,29 @@
     <div class="box">
       <div class="gu">અમદાવાદ મેટ્રો · अहमदाबाद मेट्रो</div>
       <h1>AHMEDABAD METRO<br>SIMULATOR</h1>
-      <small>Mission 01: Vastral Gam → Thaltej Gam · 18 stations</small>
+      <small>Complete Network · Driver, Passenger, City &amp; OCC Modes</small>
+      <div id="menuProfile" class="panel"></div>
       <div class="btns">
-        <button class="main" id="bPlay">▶ Play Game <span>Driver · Mission 01</span></button>
-        <button id="bPaxMode">🚶 Passenger Mode <span>First-Person Travel</span></button>
-        <button id="bDoorFault">⚠ Door Fault Challenge <span>Station Stop Ops</span></button>
-        <button id="bMap">🗺 Route Map &amp; Journey Planner <span>All 4 Lines</span></button>
-        <button id="bFree">Free Drive <span>No penalties</span></button>
-        <button id="bCareer">🏆 Career Mode <span>Missions &amp; XP</span></button>
-        <button id="bSet">Settings</button>
-        <button id="bCtl">Controls</button>
+        <button class="main span2" id="bContinue">▶ Continue Career <span id="contSub">Resume Progress</span></button>
+        <button class="main" id="bPlay">▶ Quick Play <span>Mission 01</span></button>
+        <button id="bCareer">🏆 Career Hub <span>Missions &amp; XP</span></button>
+        <button id="bFree">🚆 Free Drive <span>No penalties</span></button>
+        <button id="bPaxMode">🚶 Passenger Mode <span>First-Person</span></button>
+        <button id="bCityExplore">🏙 City Explore <span>Open World</span></button>
+        <button id="bOccMode">🏢 OCC Dispatcher <span>Control Room</span></button>
+        <button id="bMap">🗺 Route Map <span>All 4 Lines</span></button>
+        <button id="bChallenges">🏁 Challenges <span>Ghost &amp; Records</span></button>
+        <button id="bDoorFault">⚠ Door Fault <span>Challenge</span></button>
+        <button id="bNewCareer">✨ New Career <span>Reset</span></button>
+        <button id="bSaves">💾 Save Slots <span>Import/Export</span></button>
+        <button id="bSet">⚙ Settings</button>
+        <button id="bCtl">⌨ Controls</button>
+        <button id="bAbout">ℹ About</button>
       </div>
       <div id="sub" class="panel hide"></div>
-      <small>Unofficial fan-made simulator. Station names and order are real; distances, curves, station design and signals are simplified and fictional.</small>
+      <div id="saveIndicator" style="font-size:11px;color:#84a0c8;margin-bottom:4px"></div>
+      <small>Unofficial fan-made simulator. Station names and order are real; distances, curves, station design and
+        signals are simplified and fictional.</small>
     </div>
   </div>
 
@@ -49,7 +63,9 @@
       <div><span class="lbl">Passengers</span><b id="hPax"></b></div>
       <div><span class="lbl">Points</span><b id="hScore"></b></div>
       <div><span class="lbl">Time (IST)</span><b id="hTime"></b></div>
-      <div><span class="lbl">Camera</span><b id="hCam"></b><select id="camSelect" style="margin-top:2px;background:#14233b;color:#eaf2ff;border:1px solid #2d466e;border-radius:6px;padding:2px 6px;font-size:11px"></select></div>
+      <div><span class="lbl">Camera</span><b id="hCam"></b><select id="camSelect"
+          style="margin-top:2px;background:#14233b;color:#eaf2ff;border:1px solid #2d466e;border-radius:6px;padding:2px 6px;font-size:11px"></select>
+      </div>
     </div>
     <div id="mission" class="panel">
       <span class="lbl" id="mTitle"></span>
@@ -58,8 +74,11 @@
     </div>
     <div id="toast" style="opacity:0"></div>
     <div id="cap"></div>
-    <div id="interactPrompt" class="panel hide" style="position:absolute;bottom:165px;left:50%;transform:translateX(-50%);padding:8px 18px;font-weight:700;color:#7ce8ff;border-color:#4da6ff;z-index:15"></div>
-    <div id="audioDebug" class="panel hide" style="position:absolute;top:84px;right:10px;width:240px;font-size:11px;z-index:14"></div>
+    <div id="interactPrompt" class="panel hide"
+      style="position:absolute;bottom:165px;left:50%;transform:translateX(-50%);padding:8px 18px;font-weight:700;color:#7ce8ff;border-color:#4da6ff;z-index:15">
+    </div>
+    <div id="audioDebug" class="panel hide"
+      style="position:absolute;top:84px;right:10px;width:240px;font-size:11px;z-index:14"></div>
     <div id="dash" class="panel">
       <div id="speed">
         <b id="hSpeed">0</b>
@@ -67,15 +86,33 @@
         <div class="warn" id="hAhead" style="font-size:11px;min-height:15px"></div>
       </div>
       <div id="chips">
-        <div class="chip"><div class="lbl">Controller</div><b id="hNotch">COAST</b></div>
-        <div class="chip"><div class="lbl">Direction</div><b id="hDir">NEU</b></div>
-        <div class="chip"><div class="lbl">Accel / Grade</div><b id="hAccel">0.0 m/s²</b></div>
-        <div class="chip"><div class="lbl">Brake / Stop Dist</div><b id="hBar">5.0 bar</b></div>
-        <div class="chip"><div class="lbl">Doors</div><b id="hDoor"></b></div>
-        <div class="chip"><div class="lbl">Systems / Park</div><b id="hTrain"></b></div>
-        <div class="chip"><div class="lbl">Braking</div><b id="hBrake"></b></div>
-        <div class="chip"><div class="lbl">Signal / Lights</div><b id="hSig"></b></div>
-        <div class="chip"><div class="lbl">ATP / Block</div><b id="hAtp">ATP · B01A</b></div>
+        <div class="chip">
+          <div class="lbl">Controller</div><b id="hNotch">COAST</b>
+        </div>
+        <div class="chip">
+          <div class="lbl">Direction</div><b id="hDir">NEU</b>
+        </div>
+        <div class="chip">
+          <div class="lbl">Accel / Grade</div><b id="hAccel">0.0 m/s²</b>
+        </div>
+        <div class="chip">
+          <div class="lbl">Brake / Stop Dist</div><b id="hBar">5.0 bar</b>
+        </div>
+        <div class="chip">
+          <div class="lbl">Doors</div><b id="hDoor"></b>
+        </div>
+        <div class="chip">
+          <div class="lbl">Systems / Park</div><b id="hTrain"></b>
+        </div>
+        <div class="chip">
+          <div class="lbl">Braking</div><b id="hBrake"></b>
+        </div>
+        <div class="chip">
+          <div class="lbl">Signal / Lights</div><b id="hSig"></b>
+        </div>
+        <div class="chip">
+          <div class="lbl">ATP / Block</div><b id="hAtp">ATP · B01A</b>
+        </div>
       </div>
       <div id="warnStrip">
         <span class="badge" id="wSys">SYS OFF</span>
@@ -124,6 +161,7 @@
         <button data-act="rec" id="bRec">● Rec</button>
         <button data-act="replay" id="bReplay">▶ Replay</button>
         <button data-act="photo" id="bPhoto">📷 Photo</button>
+        <button data-act="ghost" id="bGhost">👻 Ghost</button>
         <button data-act="timetable" id="bTimetable">🕒 Timetable</button>
         <button data-act="audioDebug" id="bAudioDbg">AudioDbg</button>
         <button data-key="r"><kbd>R</kbd> Reset</button>
@@ -132,14 +170,32 @@
     </div>
   </div>
 
-  <div id="modal" class="hide"><div class="panel" id="modalBox"></div></div>
-  <div id="replayBar" class="panel hide" style="position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:26;padding:8px 14px;display:flex;gap:8px;align-items:center"></div>
-  <div id="photoBar" class="panel hide" style="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:26;padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"></div>
+  <div id="modal" class="hide">
+    <div class="panel" id="modalBox"></div>
+  </div>
+  <div id="replayBar" class="panel hide"
+    style="position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:26;padding:8px 14px;display:flex;gap:8px;align-items:center">
+  </div>
+  <div id="photoBar" class="panel hide"
+    style="position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:26;padding:10px 14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+  </div>
   <div id="netModal" class="hide"></div>
   <div id="careerModal" class="hide"></div>
-  <div id="ttModal" class="hide" style="position:fixed;inset:0;z-index:28;display:flex;align-items:center;justify-content:center;background:rgba(4,9,20,.82);backdrop-filter:blur(6px)"></div>
-  <div id="ticketModal" class="hide" style="position:fixed;inset:0;z-index:29;display:flex;align-items:center;justify-content:center;background:rgba(3,8,18,.75)"></div>
+  <div id="saveModal" class="hide"
+    style="position:fixed;inset:0;z-index:29;background:rgba(4,9,20,.88);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px">
+  </div>
+  <div id="challengeModal" class="hide"
+    style="position:fixed;inset:0;z-index:28;background:rgba(4,9,20,.88);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:16px">
+  </div>
+  <div id="ttModal" class="hide"
+    style="position:fixed;inset:0;z-index:28;display:flex;align-items:center;justify-content:center;background:rgba(4,9,20,.82);backdrop-filter:blur(6px)">
+  </div>
+  <div id="occPanel" class="hide"></div>
+  <div id="ticketModal" class="hide"
+    style="position:fixed;inset:0;z-index:29;display:flex;align-items:center;justify-content:center;background:rgba(3,8,18,.75)">
+  </div>
 
   <script type="module" src="src/main.js"></script>
 </body>
+
 </html>

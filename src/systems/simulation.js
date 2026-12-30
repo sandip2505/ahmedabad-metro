@@ -4,6 +4,7 @@ import { CURVE, END, LAST, STATIONS, clamp, frame, inTunnel, seg, setActiveRoute
 import { CORRIDORS, findShortestRoute } from '../config/network.js';
 import { settings } from '../config/settings.js';
 import { rebuildCity } from '../world/city.js';
+import { rebuildLandmarks } from '../world/landmarks.js';
 import { holdSignals, rebuildSignals } from '../world/stations.js';
 import {
   activeTransferCount, exchange, initOnboardPassengers, movePeople,
@@ -12,12 +13,18 @@ import {
 import { announce, hiss, initAudio, playAlarm, playButton, playNotch, playStartup, tone } from './audio.js';
 import { resetLastCam } from './camera.js';
 import { DIFFICULTIES, MISSIONS, career, evaluateMissionResult } from './career.js';
+import { comp, recordCompetitiveRun, unlockAchievement } from './achievements.js';
+import { ghost, saveGhostIfBest, startGhostSession, stepGhost } from './ghost.js';
+import { replay } from './replay.js';
+import { triggerAutosave } from './saveManager.js';
+import { cityExplore, enterCityExplore, exitCityExplore, updateCityExplore } from './cityExplore.js';
 import { envState } from './weather.js';
 import {
   allDoorsClosed, anyDoorObstructed, coachDoors, getAlignmentInfo,
   getPlatformSideLabel, resetDoors, stepCoachDoors
 } from './doors.js';
 import { explore, toggleExplore, updateExplore } from './explore.js';
+import { getNetworkStats, occ, stepOCC } from './occ.js';
 import { enterPassengerMode, paxPlayer, updatePassengerPlayer } from './passengerMode.js';
 import { MAX_NOTCH, MIN_NOTCH, computeStoppingDistance, computeTrainMassKg, stepPhysics } from './physics.js';
 import { computePermittedSpeed, evaluateATP, getNextSignalInfo, stepAITrains } from './signalling.js';
@@ -97,9 +104,11 @@ export function start(mode) {
   const def = findShortestRoute('vastral-gam', 'thaltej-gam');
   setActiveRoute(def.stations, def.corrs);
   rebuildCity();
+  rebuildLandmarks();
   rebuildSignals();
   resetAt(0);
   initOnboardPassengers(36);
+  exitCityExplore();
   Object.assign(S, {
     mode,
     paused: false,
@@ -124,8 +133,10 @@ export function start(mode) {
     spadCount: 0
   });
   resetDoors(true);
+  startGhostSession();
   paxPlayer.active = false;
   explore.active = false;
+  exitCityExplore();
   resetLastCam();
   $('menu').classList.add('hide');
   $('modal').classList.add('hide');
@@ -147,9 +158,12 @@ export function startCustomRoute(route, mode, preserveState = false) {
   const prevSys = preserveState ? S.systems : false;
   setActiveRoute(route.stations, route.corrs);
   rebuildCity();
+  rebuildLandmarks();
   rebuildSignals();
   resetAt(0);
   initOnboardPassengers(prevPax);
+  exitCityExplore();
+  startGhostSession();
   Object.assign(S, {
     mode,
     paused: false,
@@ -168,6 +182,7 @@ export function startCustomRoute(route, mode, preserveState = false) {
   });
   paxPlayer.active = false;
   explore.active = false;
+  exitCityExplore();
   resetLastCam();
   $('menu').classList.add('hide');
   $('modal').classList.add('hide');
@@ -183,9 +198,11 @@ export function startPassengerMode(route) {
   const r = route || findShortestRoute('vastral-gam', 'thaltej-gam');
   setActiveRoute(r.stations, r.corrs);
   rebuildCity();
+  rebuildLandmarks();
   rebuildSignals();
   resetAt(0);
   initOnboardPassengers(36);
+  exitCityExplore();
   Object.assign(S, {
     mode: 'passenger',
     paused: false,
@@ -253,6 +270,22 @@ export function startCareerMission(m) {
   }
   say(`Mission: ${m.title} (${career.difficulty.toUpperCase()})`, 5, 'ok');
 }
+export function startCompetitiveChallenge(ch) {
+  const route = findShortestRoute(ch.from, ch.to);
+  if (!route) return;
+  settings.weather = ch.weather || 'clear';
+  settings.time = ch.time || 'day';
+  settings.crowd = ch.crowd || 'medium';
+  startCustomRoute(route, 'mission', false);
+  S.missionId = ch.id;
+  S.stopErrors = [];
+  S.overspeedCount = 0;
+  S.emgCount = 0;
+  S.spadCount = 0;
+  ghost.visible = true;
+  say(`Challenge: ${ch.title}`, 5, 'ok');
+}
+
 export function startDoorFaultChallenge() {
   const m = MISSIONS.find(x => x.id === 'spc-fault');
   if (m) startCareerMission(m);
@@ -298,6 +331,34 @@ export function finishPassengerJourney() {
   const fromName = STATIONS[0]?.en || 'Start';
   const toName = STATIONS[LAST]?.en || 'Terminus';
   paxPlayer.active = false;
+  const res = evaluateMissionResult({
+    missionId: S.missionId,
+    score: S.score,
+    stopErrors: S.stopErrors,
+    overspeedCount: S.overspeedCount,
+    emgCount: S.emgCount,
+    spadCount: S.spadCount,
+    distKm: +((STATIONS[LAST]?.c || 500) / 1000).toFixed(2),
+    durationSec: S.time,
+    weatherKey: envState.weatherKey,
+    isPassengerMode: true
+  });
+  recordCompetitiveRun({
+    mode: 'passenger',
+    routeLabel: `${fromName} → ${toName}`,
+    stationCount: STATIONS.length,
+    score: res.finalScore,
+    timeSec: S.time,
+    distKm: +((STATIONS[LAST]?.c || 500) / 1000).toFixed(2),
+    accuracyPct: res.accuracyPct,
+    safetyPct: res.safetyPct,
+    maxPax: S.pax,
+    weatherKey: envState.weatherKey,
+    timeKey: settings.time,
+    isPassengerMode: true
+  });
+  saveGhostIfBest(S.time);
+  triggerAutosave();
   modal(
     'Passenger Journey Complete!',
     `You travelled from ${fromName} to ${toName} in ${m}:${sec}.<br><b>Reward: +₹25 Wallet Bonus (Balance: ₹${paxPlayer.wallet})</b>`,
@@ -310,11 +371,57 @@ export function toMenu() {
   S.mode = 'menu';
   S.paused = false;
   S.cap = null;
+  paxPlayer.active = false;
+  explore.active = false;
+  exitCityExplore();
+  replay.playing = false;
+  replay.recording = false;
   try { speechSynthesis.cancel(); } catch (e) {}
+  for (const id of ['hud', 'occPanel', 'modal', 'replayBar', 'photoBar', 'ttModal', 'netModal', 'ticketModal', 'careerModal', 'challengeModal', 'saveModal', 'audioDebug']) {
+    $(id)?.classList.add('hide');
+  }
+  $('menu').classList.remove('hide');
+  window.metroRefreshMenu?.();
+  resetAt(0);
+}
+
+export function startCityExploreMode() {
+  initAudio();
+  const def = findShortestRoute('vastral-gam', 'thaltej-gam');
+  setActiveRoute(def.stations, def.corrs);
+  rebuildCity();
+  rebuildLandmarks();
+  rebuildSignals();
+  resetAt(0);
+  S.mode = 'free';
+  S.paused = false;
+  paxPlayer.active = false;
+  explore.active = false;
+  enterCityExplore(STATIONS[0].c, -11.5);
+  resetLastCam();
+  $('menu').classList.add('hide');
+  $('modal').classList.add('hide');
+  $('hud').classList.remove('hide');
+  canvas.focus();
+}
+
+export function startOCCMode() {
+  initAudio();
+  const def = findShortestRoute('vastral-gam', 'thaltej-gam');
+  setActiveRoute(def.stations, def.corrs);
+  rebuildCity();
+  rebuildSignals();
+  resetAt(0);
+  S.mode = 'occ';
+  S.paused = false;
+  occ.alerts = [];
+  occ.activeChallenge = null;
+  resetLastCam();
+  $('menu').classList.add('hide');
   $('hud').classList.add('hide');
   $('modal').classList.add('hide');
-  $('menu').classList.remove('hide');
-  resetAt(0);
+  $('occPanel')?.classList.remove('hide');
+  say('Operations Control Centre (OCC) Active', 4, 'ok');
 }
 
 export function startCabSystems() {
@@ -604,15 +711,38 @@ export function finish() {
       weatherKey: envState.weatherKey,
       isPassengerMode: false
     });
+    const newGhost = saveGhostIfBest(S.time);
+    const compRes = recordCompetitiveRun({
+      mode: 'mission',
+      routeLabel: `${fromName} → ${toName}`,
+      stationCount: STATIONS.length,
+      score: res.finalScore,
+      timeSec: S.time,
+      distKm: +((STATIONS[LAST]?.c || 500) / 1000).toFixed(2),
+      accuracyPct: res.accuracyPct,
+      safetyPct: res.safetyPct,
+      overspeedCount: S.overspeedCount,
+      emgCount: S.emgCount,
+      spadCount: S.spadCount,
+      maxPax: S.pax,
+      stopErrors: S.stopErrors,
+      weatherKey: envState.weatherKey,
+      timeKey: settings.time
+    });
     const stars = '★'.repeat(res.stars) + '☆'.repeat(5 - res.stars);
+    triggerAutosave();
     const unlockTxt = res.unlockedNow.length ? `<br><span style="color:#5fd68a">Unlocked: ${res.unlockedNow.join(', ')}</span>` : '';
+    const achTxt = compRes.newlyUnlocked.length ? `<br><span style="color:#facc15">Achievements: ${compRes.newlyUnlocked.map(a => a.name).join(', ')}</span>` : '';
+    const ghostTxt = newGhost ? `<br><span style="color:#38bdf8">New Personal Best Ghost Recorded!</span>` : '';
     const lvlTxt = res.leveledUp ? `<br><b style="color:#38bdf8">LEVEL UP! Driver Level ${res.newLevel}</b>` : '';
-    modal(
+    saveGhostIfBest(S.time);
+  triggerAutosave();
+  modal(
       'Mission Complete',
       `<div style="font-size:24px;color:#facc15;margin:6px 0">${stars}</div>
       Route: ${fromName} → ${toName} (${m}:${sec})<br>
       Score: <b>${res.finalScore}</b> · Accuracy: <b>${res.accuracyPct}%</b> · Safety: <b>${res.safetyPct}%</b><br>
-      XP Earned: <b style="color:#5fd68a">+${res.xpEarned} XP</b>${lvlTxt}${unlockTxt}`,
+      XP Earned: <b style="color:#5fd68a">+${res.xpEarned} XP</b>${lvlTxt}${unlockTxt}${achTxt}${ghostTxt}`,
       [
         ['Replay Mission', () => {
           const curM = MISSIONS.find(x => x.id === S.missionId);
@@ -624,7 +754,9 @@ export function finish() {
       ]
     );
   } else {
-    modal(
+    saveGhostIfBest(S.time);
+  triggerAutosave();
+  modal(
       'End of the line',
       `You drove ${fromName} to ${toName} in ${m}:${sec}.`,
       [['Drive again', () => startCustomRoute({ stations: STATIONS, corrs: [] }, S.mode)], ['Main menu', toMenu]]
@@ -647,6 +779,24 @@ let holdStepT = 0;
 export function update(dt) {
   if (S.mode === 'menu' || S.paused) return;
   S.time += dt;
+
+  if (S.mode === 'occ') {
+    stepAITrains(dt, S.s);
+    stepOCC(dt);
+    return;
+  }
+
+  if (cityExplore.active) {
+    updateCityExplore(dt, {
+      onEnterStation: idx => {
+        exitCityExplore();
+        enterPassengerMode(idx, 'street');
+        say(`Entered ${STATIONS[idx]?.en} Station!`, 3, 'ok');
+      }
+    });
+    stepAITrains(dt, S.s);
+    return;
+  }
 
   if (explore.active) {
     updateExplore(dt);
@@ -886,5 +1036,6 @@ export function update(dt) {
     S.done = true;
     finish();
   }
+  stepGhost(dt);
   movePeople(dt);
 }

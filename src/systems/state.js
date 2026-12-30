@@ -1,9 +1,7 @@
-import { stopAt } from '../config/route.js';
-
 export const S = {
   mode: 'menu',
   paused: false,
-  s: stopAt(0),
+  s: 91,
   v: 0,
   trac: 0,
   brk: 0,

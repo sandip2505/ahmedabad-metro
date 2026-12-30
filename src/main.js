@@ -8,16 +8,20 @@ import './entities/train.js';
 import { sound } from './systems/audio.js';
 import { orbit, updateCamera } from './systems/camera.js';
 import { stepReplay } from './systems/replay.js';
+import { setSaveStatusHandler, triggerAutosave } from './systems/saveManager.js';
 import { applyLivery, applySettings, sync } from './systems/sceneSync.js';
 import {
-  driverAssistHint, holdAhead, limitAhead, resetAt, signal, speedLimit, start, startCareerMission, startCustomRoute, startPassengerMode, stationHere, stoppingDistance, update
+  driverAssistHint, holdAhead, limitAhead, resetAt, signal, speedLimit, start, startCareerMission, startCityExploreMode, startCompetitiveChallenge, startCustomRoute, startPassengerMode, stationHere, stoppingDistance, toMenu, update
 } from './systems/simulation.js';
 import { S, keys } from './systems/state.js';
 import { openCareerModal, setCareerHandlers } from './ui/careerModal.js';
+import { setChallengeHandler } from './ui/challengeModal.js';
 import { hud } from './ui/hud.js';
 import { initInput, press } from './ui/input.js';
-import { initMenu } from './ui/menu.js';
+import { initMenu, refreshMenuProfile } from './ui/menu.js';
 import { setNetworkLaunchHandler } from './ui/networkMap.js';
+import { setOCCHandlers } from './ui/occPanel.js';
+import { setSaveAppliedHandler } from './ui/saveModal.js';
 
 progress(55, 'Building the city…');
 await new Promise(r => setTimeout(r, 30));
@@ -33,9 +37,20 @@ setNetworkLaunchHandler((route, mode) => {
 });
 setCareerHandlers({
   launchMission: m => { startCareerMission(m); applySettings(); },
-  applyLivery: id => applyLivery(id)
+  applyLivery: id => { applyLivery(id); triggerAutosave(); }
+});
+setChallengeHandler(ch => { startCompetitiveChallenge(ch); applySettings(); });
+setOCCHandlers({ exitOCC: () => { toMenu(); refreshMenuProfile(); } });
+setSaveAppliedHandler(() => { applySettings(); refreshMenuProfile(); });
+setSaveStatusHandler((state, msg) => {
+  const el = $('saveIndicator');
+  if (el) {
+    el.textContent = `Save Status: ${msg}`;
+    el.style.color = state === 'error' ? '#ff6464' : state === 'saving' ? '#ffc94d' : '#5fd68a';
+  }
 });
 window.metroOpenCareer = openCareerModal;
+window.metroRefreshMenu = refreshMenuProfile;
 
 let last = performance.now();
 let acc = 0;

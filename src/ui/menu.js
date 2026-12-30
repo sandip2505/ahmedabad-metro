@@ -1,10 +1,15 @@
 import { $ } from '../engine/three.js';
 import { settings } from '../config/settings.js';
+import { ACHIEVEMENTS, comp } from '../systems/achievements.js';
+import { career, xpForLevel } from '../systems/career.js';
+import { hasValidContinueSave, loadFromSlot, getActiveSlot } from '../systems/saveManager.js';
 import { S } from '../systems/state.js';
 import { applySettings } from '../systems/sceneSync.js';
 import { openCareerModal } from './careerModal.js';
+import { openChallengeModal } from './challengeModal.js';
 import { openNetworkMap } from './networkMap.js';
-import { start, startDoorFaultChallenge, startPassengerMode } from '../systems/simulation.js';
+import { openAboutModal, openNewCareerModal, openSaveModal } from './saveModal.js';
+import { start, startCityExploreMode, startDoorFaultChallenge, startOCCMode, startPassengerMode } from '../systems/simulation.js';
 
 let subOpen = '';
 
@@ -40,7 +45,12 @@ function sub(name) {
     return;
   }
 
-  el.innerHTML = `<label>Graphics<select id="oq"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High (bloom)</option></select></label>
+  el.innerHTML = `<label>Graphics<select id="oq"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High (Bloom)</option><option value="ultra">Ultra (4K Shadows)</option></select></label>
+  <label>Shadow Quality<select id="oshad"><option value="off">Off</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+  <label>Render Distance<select id="ordist"><option value="near">Near</option><option value="normal">Normal</option><option value="far">Far</option></select></label>
+  <label>Bloom<input id="obloom" type="checkbox"></label>
+  <label>Motion &amp; Sparks<input id="omfx" type="checkbox"></label>
+  <label>Ambient Light<input id="oamb" type="range" min="0.5" max="1.5" step="0.1"></label>
   <label>Time of day<select id="ot"><option value="sunrise">Sunrise</option><option value="morning">Morning</option><option value="day">Day</option><option value="afternoon">Afternoon</option><option value="sunset">Sunset</option><option value="evening">Evening</option><option value="night">Night</option><option value="auto">Dynamic Cycle</option></select></label>
   <label>Weather<select id="ow"><option value="clear">Clear Sunny</option><option value="cloudy">Cloudy</option><option value="light-rain">Light Rain</option><option value="heavy-rain">Heavy Rain</option><option value="fog">Dense Fog</option><option value="haze">Evening Haze</option><option value="dynamic">Dynamic Weather</option></select></label>
   <label>Passenger load<select id="ol"><option value="light">Light (0.45x)</option><option value="normal">Normal (1.0x)</option><option value="heavy">Heavy (1.8x)</option></select></label>
@@ -62,6 +72,11 @@ function sub(name) {
   <label>Camera Shake<input id="ocshk" type="range" min="0" max="1.5" step="0.1"></label>
   <label>Invert Mouse Y<input id="ocinv" type="checkbox"></label>`;
   $('oq').value = settings.quality;
+  $('oshad').value = settings.shadowQuality;
+  $('ordist').value = settings.renderDist;
+  $('obloom').checked = settings.bloom;
+  $('omfx').checked = settings.motionFx;
+  $('oamb').value = settings.ambientLevel;
   $('ot').value = settings.time;
   $('ow').value = settings.weather;
   $('ol').value = settings.load;
@@ -85,6 +100,11 @@ function sub(name) {
   el.onchange = () => {
     Object.assign(settings, {
       quality: $('oq').value,
+      shadowQuality: $('oshad').value,
+      renderDist: $('ordist').value,
+      bloom: $('obloom').checked,
+      motionFx: $('omfx').checked,
+      ambientLevel: +$('oamb').value,
       time: $('ot').value,
       weather: $('ow').value,
       load: $('ol').value,
@@ -110,13 +130,54 @@ function sub(name) {
   };
 }
 
+export function refreshMenuProfile() {
+  const prof = $('menuProfile');
+  if (prof) {
+    const need = xpForLevel(career.level);
+    const done = Object.keys(career.completed).length;
+    const ach = Object.keys(comp.unlocked).length;
+    prof.innerHTML = `
+      <div>
+        <b style="font-size:14px">${career.driverName}</b>
+        <div style="color:#7fb6ff">Level ${career.level} · ${career.xp}/${need} XP · ${career.difficulty.toUpperCase()}</div>
+      </div>
+      <div style="text-align:right;color:#b8cae6">
+        <div>${done} Missions · ${career.totalDistKm} km</div>
+        <div>${ach}/${ACHIEVEMENTS.length} Achievements</div>
+      </div>
+    `;
+  }
+  const cont = $('bContinue');
+  if (cont) {
+    const canCont = hasValidContinueSave();
+    cont.classList.toggle('hide', !canCont);
+    const slot = getActiveSlot();
+    if (canCont && $('contSub')) {
+      $('contSub').textContent = `${slot?.name || 'Career'} · Lv ${career.level}`;
+    }
+  }
+}
+
 export function initMenu() {
+  refreshMenuProfile();
+  $('bContinue').onclick = () => {
+    const slot = getActiveSlot();
+    if (slot) loadFromSlot(slot.id);
+    applySettings();
+    openCareerModal();
+  };
   $('bPlay').onclick = () => start('mission');
   $('bPaxMode').onclick = () => startPassengerMode();
+  $('bCityExplore').onclick = () => startCityExploreMode();
   $('bDoorFault').onclick = () => startDoorFaultChallenge();
   $('bMap').onclick = () => openNetworkMap();
   $('bFree').onclick = () => start('free');
   $('bCareer').onclick = () => openCareerModal();
+  $('bChallenges').onclick = () => openChallengeModal();
+  $('bOccMode').onclick = () => startOCCMode();
+  $('bNewCareer').onclick = () => openNewCareerModal();
+  $('bSaves').onclick = () => openSaveModal();
   $('bSet').onclick = () => sub('settings');
   $('bCtl').onclick = () => sub('controls');
+  $('bAbout').onclick = () => openAboutModal();
 }

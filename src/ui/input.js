@@ -8,9 +8,11 @@ import { cabButtons } from '../entities/train.js';
 import { openNetworkMap } from './networkMap.js';
 import { hiss, initAudio, playButton, updateAudioVolumes } from '../systems/audio.js';
 import { CAMS, freeCam, look, orbit } from '../systems/camera.js';
+import { cityExplore, interactCityObject, toggleCityPerspective } from '../systems/cityExplore.js';
 import { explore, setExploreLevel, toggleExplore } from '../systems/explore.js';
 import { interactPassenger, paxPlayer } from '../systems/passengerMode.js';
 import { startReplay, toggleRecording } from '../systems/replay.js';
+import { ghost } from '../systems/ghost.js';
 import { openTicketKiosk } from './ticketModal.js';
 import { openTimetableModal } from './timetableModal.js';
 import { togglePhotoMode } from './photoMode.js';
@@ -95,6 +97,10 @@ const runAction = act => {
     case 'timetable':
       openTimetableModal();
       break;
+    case 'ghost':
+      ghost.visible = !ghost.visible;
+      say(ghost.visible ? 'Ghost Train Visible' : 'Ghost Train Hidden', 1.8);
+      break;
     case 'horn':
       keys.h = true;
       setTimeout(() => { keys.h = false; }, 350);
@@ -106,7 +112,7 @@ const actions = {
   tab: startCabSystems,
   b: toggleParkBrake,
   g: () => setReverser(S.reverser === 1 ? 1 : 1),
-  v: toggleWiper,
+  v: () => { if (cityExplore.active) toggleCityPerspective(); else toggleWiper(); },
   m: () => runAction('map'),
   u: () => runAction('explore'),
   t: () => runAction('ticket'),
@@ -117,7 +123,11 @@ const actions = {
   k: ackWarning,
   y: () => runAction('assist'),
   x: () => setNotch(0),
-  e: () => { if (paxPlayer.active) interactPassenger(); else openDoors(); },
+  e: () => {
+    if (cityExplore.active) interactCityObject();
+    else if (paxPlayer.active) interactPassenger();
+    else openDoors();
+  },
   q: () => { if (!paxPlayer.active) closeDoors(); },
   c: () => { if (!paxPlayer.active) S.cam = (S.cam + 1) % CAMS.length; },
   f: () => {
@@ -159,8 +169,22 @@ export function press(k) {
 const raycaster = new THREE.Raycaster();
 const ptr = new THREE.Vector2();
 
+const MODAL_IDS = ['careerModal', 'challengeModal', 'saveModal', 'netModal', 'ttModal', 'ticketModal'];
+
 export function initInput() {
   addEventListener('keydown', e => {
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+    const openModalId = MODAL_IDS.find(id => {
+      const el = $(id);
+      return el && !el.classList.contains('hide');
+    });
+    if (openModalId) {
+      if (e.key === 'Escape') $(openModalId)?.classList.add('hide');
+      return;
+    }
+
     const k = e.key.toLowerCase();
     if (S.mode !== 'menu' && [' ', 'tab', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
     if (!e.repeat && !e.ctrlKey && !e.metaKey) press(k);
@@ -221,7 +245,10 @@ export function initInput() {
     const dx = (e.clientX - drag.x) * (settings.camSens || 1);
     const dy = (e.clientY - drag.y) * (settings.camSens || 1) * (settings.camInvertY ? -1 : 1);
     moved += Math.hypot(dx, dy);
-    if (paxPlayer.active) {
+    if (cityExplore.active) {
+      cityExplore.yaw += dx * .004;
+      cityExplore.pitch = clamp(cityExplore.pitch - dy * .003, -.9, .9);
+    } else if (paxPlayer.active) {
       paxPlayer.yaw += dx * .004;
       paxPlayer.pitch = clamp(paxPlayer.pitch - dy * .003, -.9, .9);
     } else if (explore.active) {

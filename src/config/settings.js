@@ -17,8 +17,15 @@ export const WEATHERS = {
   haze: { label: 'Evening Haze', rain: 0, fogNear: 75, fogFar: 420, cloud: 0.45, wet: 0, wind: 0.2 }
 };
 
+const autoQuality = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) ? 'medium' : 'high';
+
 export const settings = {
-  quality: 'high',
+  quality: autoQuality, // 'low' | 'medium' | 'high' | 'ultra'
+  shadowQuality: 'high', // 'off' | 'medium' | 'high'
+  renderDist: 'normal',  // 'near' | 'normal' | 'far'
+  bloom: true,
+  motionFx: true,
+  ambientLevel: 1.0,
   volume: .7,
   trainVol: .85,
   stationVol: .75,

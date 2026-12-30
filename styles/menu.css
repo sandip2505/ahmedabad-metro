@@ -10,35 +10,51 @@
 }
 
 #menu .box {
-  width: 380px;
+  width: 520px;
   max-width: 100%;
   margin: auto 0;
 }
 
 #menu h1 {
-  font-size: 40px;
+  font-size: 36px;
   line-height: 1.05;
   margin: 6px 0;
 }
 
 #menu .gu {
   color: #7fb6ff;
-  font-size: 17px;
+  font-size: 16px;
+}
+
+#menuProfile {
+  margin: 10px 0 4px;
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
 }
 
 #menu .btns {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 20px 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin: 14px 0;
+}
+
+#menu .btns button.span2 {
+  grid-column: 1 / -1;
 }
 
 #menu .btns button {
   text-align: left;
-  padding: 12px 16px;
+  padding: 10px 12px;
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
 }
 
 #menu .btns button.main {

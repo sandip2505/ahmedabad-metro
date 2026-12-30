@@ -3,12 +3,15 @@ import { LAST, STATIONS, stopAt } from '../config/route.js';
 import { settings } from '../config/settings.js';
 import { dashT } from '../entities/train.js';
 import { CAMS } from '../systems/camera.js';
+import { cityExplore } from '../systems/cityExplore.js';
+import { ghost } from '../systems/ghost.js';
 import { getAudioDebugInfo } from '../systems/audio.js';
 import {
   anyDoorObstructed, coachDoors, coachPassengersSummary, getAlignmentInfo, isDepartureReady
 } from '../systems/doors.js';
 import { paxPlayer } from '../systems/passengerMode.js';
 import { getReplayProgress, replay, seekReplay, setReplaySpeed, stopReplay, toggleReplayPause } from '../systems/replay.js';
+import { renderOCCPanel } from './occPanel.js';
 import { renderTimetableModal } from './timetableModal.js';
 import { S } from '../systems/state.js';
 
@@ -49,6 +52,10 @@ export function hud(dt, { stationHere, speedLimit, limitAhead, signal, holdAhead
     S.cap.t -= S.paused ? 0 : dt;
     if (S.cap.t <= 0) S.cap = null;
   }
+  if (S.mode === 'occ') {
+    renderOCCPanel();
+    return;
+  }
   if (S.mode === 'menu') return;
 
   $('toast').style.opacity = S.msg ? 1 : 0;
@@ -65,9 +72,9 @@ export function hud(dt, { stationHere, speedLimit, limitAhead, signal, holdAhead
 
   const ip = $('interactPrompt');
   if (ip) {
-    const show = paxPlayer.active && !!paxPlayer.prompt;
-    ip.classList.toggle('hide', !show);
-    if (show && ip.textContent !== paxPlayer.prompt) ip.textContent = paxPlayer.prompt;
+    const promptTxt = cityExplore.active ? cityExplore.prompt : paxPlayer.active ? paxPlayer.prompt : '';
+    ip.classList.toggle('hide', !promptTxt);
+    if (promptTxt && ip.textContent !== promptTxt) ip.textContent = promptTxt;
   }
 
   hudT += dt;
@@ -140,6 +147,11 @@ export function hud(dt, { stationHere, speedLimit, limitAhead, signal, holdAhead
   $('bAutoDoor')?.classList.toggle('active', S.autoDoors);
   $('bRetryDoor')?.classList.toggle('active', anyDoorObstructed());
   $('bMute')?.classList.toggle('active', settings.mute);
+  $('bGhost')?.classList.toggle('active', ghost.visible && ghost.hasGhost);
+  if (ghost.hasGhost && ghost.visible) {
+    const sign = ghost.deltaSec >= 0 ? '+' : '';
+    set('hAhead', `👻 ${sign}${ghost.deltaSec}s`);
+  }
   $('bRec')?.classList.toggle('active', replay.recording);
 
   const cs = $('camSelect');

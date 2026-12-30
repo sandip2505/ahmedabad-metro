@@ -1,7 +1,9 @@
 import { THREE } from '../engine/three.js';
 import { scene } from '../engine/renderer.js';
+import { RIVER, STATIONS, frame, height, nearCross } from '../config/route.js';
 import { MAT, PAINTS, SPH, box, cyl, merge, mesh, rnd } from '../engine/materials.js';
 import { FLY } from './city.js';
+import { person, setPersonPose } from '../entities/person.js';
 
 function vehicle(kind) {
   const g = new THREE.Group();
@@ -46,6 +48,12 @@ function vehicle(kind) {
     wheels(1.15, [-3, 3], .5);
     lights(.9, 1, -4.72, 4.72);
     box(g, MAT.yellow, 1.4, .26, .04, 0, 2.9, -4.75, false);
+  } else if (kind === 'truck') {
+    box(g, col, 2.3, 1.4, 2.2, 0, 1.3, -2.2);
+    box(g, MAT.glass, 2.1, .75, .1, 0, 1.6, -3.32, false);
+    box(g, MAT.yellow, 2.4, 1.8, 4.8, 0, 1.6, 1.4);
+    wheels(1.05, [-2.2, 1.8, 3.0], .48);
+    lights(.8, .9, -3.35, 3.85);
   } else if (kind === 'bike') {
     box(g, col, .22, .3, 1.2, 0, .7, 0);
     for (const z of [-.65, .65]) {
@@ -69,12 +77,13 @@ function vehicle(kind) {
   return g;
 }
 
-export const traffic = Array.from({ length: 30 }, (_, i) => ({
-  g: vehicle(i % 9 === 0 ? 'bus' : i % 4 === 0 ? 'auto' : i % 7 === 3 ? 'bike' : 'car'),
+export const traffic = Array.from({ length: 36 }, (_, i) => ({
+  g: vehicle(i % 11 === 0 ? 'truck' : i % 9 === 0 ? 'bus' : i % 4 === 0 ? 'auto' : i % 7 === 3 ? 'bike' : 'car'),
   dir: i % 2 ? 1 : -1,
-  lane: i % 4 < 2 ? 2.3 : 5.8,
-  v: 7 + rnd() * 7,
-  off: -250 + i * 20 + rnd() * 10
+  lane: i % 4 < 2 ? 2.3 : 5.8, // Left-hand Indian traffic: dir=1 -> -lane, dir=-1 -> +lane
+  baseV: 7 + rnd() * 7,
+  v: 8,
+  off: -250 + i * 17 + rnd() * 6
 }));
 
 export const flyCars = FLY.flatMap(f => [0, 1].map(i => ({
@@ -84,3 +93,70 @@ export const flyCars = FLY.flatMap(f => [0, 1].map(i => ({
   p: rnd() * 300,
   v: 10 + rnd() * 5
 })));
+
+// City footpath pedestrians
+export const cityPeds = Array.from({ length: 24 }, (_, i) => {
+  const g = person();
+  g.visible = false;
+  scene.add(g);
+  return {
+    g,
+    side: i % 2 ? 1 : -1,
+    dir: i % 4 < 2 ? 1 : -1,
+    off: -220 + i * 19,
+    t: rnd() * 6,
+    v: 1.1 + rnd() * .4
+  };
+});
+
+export function updateCityTrafficAndPeds(dt, playerS, camS, nearDist, underTunnel) {
+  const phase = (performance.now() / 1000) % 18;
+  const redLight = phase >= 10;
+
+  for (let i = 0; i < traffic.length; i++) {
+    const t = traffic[i];
+    const s = playerS + t.off;
+    const h = height(s);
+    const vis = h > 2.5 && Math.abs(s - RIVER) > 65 && underTunnel < .5 && Math.abs(s - camS) < nearDist;
+    t.g.visible = vis;
+
+    // Traffic signal stop & following distance
+    let targetV = t.baseV;
+    if (redLight && nearCross(s, 14)) targetV = 0;
+    for (let j = 0; j < traffic.length; j++) {
+      if (i === j) continue;
+      const o = traffic[j];
+      if (o.dir === t.dir && Math.abs(o.lane - t.lane) < 1.0) {
+        const gap = (o.off - t.off) * t.dir;
+        if (gap > 0 && gap < 10) targetV = Math.min(targetV, o.v * 0.7);
+      }
+    }
+    t.v += (targetV - t.v) * Math.min(1, dt * 4);
+    t.off += t.dir * t.v * dt;
+    if (t.off > 360) t.off -= 600;
+    if (t.off < -240) t.off += 600;
+
+    if (vis) {
+      const f = frame(s);
+      t.g.position.set(f.x + t.dir * -t.lane, .09, -s);
+      t.g.rotation.y = f.yaw + (t.dir > 0 ? 0 : Math.PI);
+    }
+  }
+
+  for (const p of cityPeds) {
+    p.off += p.dir * p.v * dt;
+    if (p.off > 260) p.off -= 520;
+    if (p.off < -260) p.off += 520;
+    const s = playerS + p.off;
+    const h = height(s);
+    const vis = h > 2.5 && Math.abs(s - RIVER) > 65 && underTunnel < .5 && Math.abs(s - camS) < Math.min(280, nearDist);
+    p.g.visible = vis;
+    if (vis) {
+      const f = frame(s);
+      p.t += dt * 6;
+      p.g.position.set(f.x + p.side * 10.2, .28, -s);
+      p.g.rotation.y = f.yaw + (p.dir > 0 ? Math.PI : 0);
+      setPersonPose(p.g, 'walk', p.t);
+    }
+  }
+}

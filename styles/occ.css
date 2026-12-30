@@ -1,0 +1,123 @@
+#occPanel {
+  position: fixed;
+  inset: 0;
+  z-index: 22;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  gap: 8px;
+}
+
+#occPanel .occ-top,
+#occPanel .occ-grid {
+  pointer-events: auto;
+}
+
+.occ-top {
+  background: rgba(6, 13, 27, .92);
+  border: 1px solid rgba(56, 189, 248, .35);
+  border-radius: 10px;
+  padding: 8px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.occ-kpis {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.occ-kpis b {
+  display: block;
+  font-size: 15px;
+  color: #fff;
+}
+
+.occ-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.15fr 1fr 1fr;
+  gap: 8px;
+}
+
+.occ-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.occ-box {
+  background: rgba(7, 15, 31, .9);
+  border: 1px solid rgba(56, 189, 248, .25);
+  border-radius: 10px;
+  padding: 10px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  font-size: 12px;
+}
+
+.occ-box h3 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: #38bdf8;
+  margin-bottom: 8px;
+}
+
+.occ-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(110, 160, 240, .12);
+  cursor: pointer;
+}
+
+.occ-row.sel {
+  background: rgba(23, 99, 207, .35);
+  border-radius: 6px;
+}
+
+.occ-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.occ-btns button {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.occ-cctv-bar {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 23;
+  background: rgba(6, 13, 27, .88);
+  border: 1px solid rgba(56, 189, 248, .4);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  color: #38bdf8;
+  pointer-events: none;
+}
+
+@media (max-width: 960px) {
+  .occ-grid {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+}

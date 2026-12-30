@@ -3,9 +3,13 @@ import { camera } from '../engine/renderer.js';
 import { STATIONS, clamp, frame, halfGap, height, inTunnel, nearStation, smooth, stopAt, world } from '../config/route.js';
 import { settings } from '../config/settings.js';
 import { cabin, cars } from '../entities/train.js';
+import { cityExplore, cityExploreCameraPose } from './cityExplore.js';
 import { explore, exploreCameraPose } from './explore.js';
+import { occ } from './occ.js';
 import { paxPlayer, passengerCameraPose } from './passengerMode.js';
+import { aiTrains } from './signalling.js';
 import { S, keys } from './state.js';
+import { OCC_ORIGIN } from '../world/occRoom.js';
 
 export const CAMS = [
   'Driver cab',
@@ -80,6 +84,43 @@ export function cameraPose() {
     return { p, fov: 50 };
   }
 
+  if (S.mode === 'occ') {
+    const st = STATIONS[occ.cctvStationIdx] || STATIONS[0];
+    if (occ.cctvFeed === 'occ') {
+      p = OCC_ORIGIN.clone().add(new THREE.Vector3(0, 2.7, 3.8));
+      target.copy(OCC_ORIGIN).add(new THREE.Vector3(0, 2.4, -5.5));
+      return { p, fov: 64 };
+    }
+    if (occ.cctvFeed === 'entrance') {
+      p = world(st.c, st.ug ? -4 : -14.5, st.ug ? 12.2 : -6.2, st.ug ? 43 : -29);
+      target.copy(world(st.c, st.ug ? 0 : -13.4, st.ug ? 10.6 : -8.5, st.ug ? 35 : -24));
+      return { p, fov: 60 };
+    }
+    if (occ.cctvFeed === 'ticketing') {
+      p = world(st.c, st.ug ? -2.8 : -9.5, st.ug ? 3.5 : -2.5, st.ug ? 29 : 23);
+      target.copy(world(st.c, st.ug ? 0 : -6.5, st.ug ? 1.8 : -4.2, st.ug ? 26 : 19));
+      return { p, fov: 62 };
+    }
+    if (occ.cctvFeed === 'concourse') {
+      p = world(st.c, 4.5, st.ug ? 3.8 : -2.4, st.ug ? 24 : 12);
+      target.copy(world(st.c, 0, st.ug ? 1.8 : -4.5, st.ug ? 21 : 7));
+      return { p, fov: 64 };
+    }
+    if (occ.cctvFeed === 'platform') {
+      p = world(st.c + 26, st.ug ? -3.0 : -7.4, 4.0);
+      target.copy(world(st.c, st.ug ? 0 : -5.5, 1.8));
+      return { p, fov: 62 };
+    }
+    // 'train' CCTV feed
+    const ai = aiTrains.find(a => a.id === occ.selectedTrainId);
+    const ts = ai ? ai.s : S.s;
+    const tx = ai ? ai.trackSide * halfGap(ts) : -halfGap(ts);
+    p = world(ts + 22, tx - 14, 11);
+    target.copy(world(ts - 22, tx, 2.0));
+    return { p, fov: 56 };
+  }
+
+  if (cityExplore.active) return cityExploreCameraPose(target);
   if (paxPlayer.active) return passengerCameraPose(target);
   if (explore.active) return exploreCameraPose(target);
 
@@ -224,7 +265,7 @@ export function updateCamera(dt) {
   else camera.clearViewOffset();
   camera.updateProjectionMatrix();
 
-  const inCab = key === 0 && blend > .6 && !explore.active && !paxPlayer.active;
+  const inCab = key === 0 && blend > .6 && !explore.active && !paxPlayer.active && !cityExplore.active;
   cabin.visible = inCab;
   cars[0].ext.visible = !inCab;
 }

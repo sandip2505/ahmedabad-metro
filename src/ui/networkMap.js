@@ -2,6 +2,8 @@ import { $ } from '../engine/three.js';
 import { CORRIDORS, NETWORK_STATIONS, STATION_MAP, findShortestRoute, getStationNeighbors } from '../config/network.js';
 import { LAST, STATIONS, clamp } from '../config/route.js';
 import { aiTrains } from '../systems/signalling.js';
+import { cityExplore, visitLandmark } from '../systems/cityExplore.js';
+import { landmarks } from '../world/landmarks.js';
 import { S, say } from '../systems/state.js';
 
 let fromId = 'vastral-gam';
@@ -221,6 +223,8 @@ export function renderNetworkModal() {
               </div>
             ` : ''}
             <div class="net-stops">${stopsHtml}</div>
+            ${landmarks.length ? `<div style="margin-top:8px;font-size:11px;color:#7fb6ff">Landmarks (${cityExplore.active ? 'click to visit' : 'City Mode'}):</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">${landmarks.map(l => `<button class="lm-visit" data-lid="${l.id}" style="font-size:10px;padding:3px 6px">${l.name}</button>`).join('')}</div>` : ''}
             <div class="net-actions">
               <button class="primary" id="btnStartMission" ${route ? '' : 'disabled'}>Drive (Mission)</button>
               <button id="btnStartPax" ${route ? '' : 'disabled'}>Passenger</button>
@@ -273,6 +277,15 @@ export function renderNetworkModal() {
   modal.querySelectorAll('.tr-node').forEach(g => {
     g.onclick = () => {
       say(g.dataset.info, 4, 'ok');
+    };
+  });
+  modal.querySelectorAll('.lm-visit').forEach(b => {
+    b.onclick = () => {
+      const lm = landmarks.find(x => x.id === b.dataset.lid);
+      if (lm) {
+        if (!cityExplore.active) say(`${lm.name}: ${lm.desc}`, 5, 'ok');
+        else { closeNetworkMap(); visitLandmark(lm); }
+      }
     };
   });
 

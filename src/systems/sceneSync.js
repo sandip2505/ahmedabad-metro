@@ -7,22 +7,25 @@ import {
 } from '../engine/materials.js';
 import { TIMES, saveSettings, settings } from '../config/settings.js';
 import { LIVERIES, career } from './career.js';
+import { getNetworkStats, occ } from './occ.js';
+import { updateOCCScreens } from '../world/occRoom.js';
 import {
   HOLDS, LAST, RIVER, STATIONS, clamp, frame, halfGap, height, inTunnel, orient, smooth, stopAt, world
 } from '../config/route.js';
 import { boards, chunks, flyY, hazeMat, skyline } from '../world/city.js';
-import { flyCars, traffic } from '../world/traffic.js';
+import { flyCars, updateCityTrafficAndPeds } from '../world/traffic.js';
 import { blockSignals, built, holdSignals, setLamps, stationLights, updateStations, animateStations } from '../world/stations.js';
 import { syncAITrains } from '../entities/aiTrain.js';
 import { coachDoors } from './doors.js';
 import { getBlockSignalAspect, getNextTrainForStation } from './signalling.js';
 import {
-  NM, bellows, cabControls, cabDomeLight, cabLamps, cabLight, cabWipers, cars, headMat, spot, winMat
+  NM, bellows, cabControls, cabDomeLight, cabLamps, cabLight, cabWipers, cars, headMat, spot, tailOn, winMat
 } from '../entities/train.js';
 import { platformSide } from '../entities/passengers.js';
 import { master, updateAudioVolumes } from './audio.js';
 import { holdAhead, signal, stationHere } from './simulation.js';
 import { S } from './state.js';
+import { stepVFX } from './vfx.js';
 import { envState, getActiveTimePreset, updateWeather } from './weather.js';
 
 let night = 0;
@@ -66,16 +69,18 @@ export function applySettings() {
   mix_.uniforms.k.value = .28 + t.night * .34;
 
   const q = settings.quality;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'high' ? 1.75 : q === 'medium' ? 1 : .7));
-  renderer.shadowMap.enabled = sun.castShadow = q !== 'low';
-  sun.shadow.mapSize.set(q === 'high' ? 2048 : 1024, q === 'high' ? 2048 : 1024);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, q === 'ultra' ? 2.0 : q === 'high' ? 1.75 : q === 'medium' ? 1 : .7));
+  const shOn = q !== 'low' && settings.shadowQuality !== 'off';
+  renderer.shadowMap.enabled = sun.castShadow = shOn;
+  const shRes = settings.shadowQuality === 'high' && q === 'ultra' ? 4096 : settings.shadowQuality === 'high' && q === 'high' ? 2048 : 1024;
+  sun.shadow.mapSize.set(shRes, shRes);
   sun.shadow.map?.dispose();
   sun.shadow.map = null;
   scene.traverse(o => {
     if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; });
   });
   if (master) updateAudioVolumes();
-  setUseBloom(q === 'high');
+  setUseBloom(settings.bloom && (q === 'high' || q === 'ultra'));
   stationLights.forEach((l, i) => { l.visible = q !== 'low' || i < 2; });
   resize();
   saveSettings();
@@ -145,6 +150,8 @@ export function sync(dt) {
   const weatherLightBoost = envState.rainIntensity > 0.2 || envState.weatherKey === 'fog' ? 350 : 0;
   spot.intensity = S.head ? (under > .5 ? 550 : 220 + night * 600 + weatherLightBoost) : 0;
   headMat.emissiveIntensity = S.head ? 5 : .15;
+  tailOn.emissiveIntensity = (S.brk > .1 || S.emg) ? 5.5 : 2.2;
+  stepVFX(dt);
 
   // Animate 3D cab levers, wipers, dome light & annunciator LEDs
   if (cabControls.masterLever) {
@@ -176,7 +183,8 @@ export function sync(dt) {
   updateStations(S.s);
   animateStations(dt);
 
-  const near = settings.quality === 'low' ? 260 : settings.quality === 'medium' ? 420 : 600;
+  const distMul = settings.renderDist === 'near' ? 0.65 : settings.renderDist === 'far' ? 1.45 : 1.0;
+  const near = Math.round((settings.quality === 'low' ? 260 : settings.quality === 'medium' ? 420 : settings.quality === 'ultra' ? 760 : 600) * distMul);
   const cz = -camera.position.z;
   chunks.forEach(c => {
     const d = Math.abs(c.c - cz);
@@ -230,6 +238,9 @@ export function sync(dt) {
     setLamps(b.lamps, aspect);
   });
   syncAITrains();
+  if (S.mode === 'occ') {
+    updateOCCScreens(getNetworkStats(), occ.alerts);
+  }
 
   { // station lamps follow the nearest station
     const st = STATIONS.reduce((a, t) => Math.abs(t.c - cz) < Math.abs(a.c - cz) ? t : a);
@@ -240,20 +251,8 @@ export function sync(dt) {
     });
   }
 
-  // traffic loops around the train
-  for (const t of traffic) {
-    t.off += t.dir * t.v * dt;
-    if (t.off > 360) t.off -= 600;
-    if (t.off < -240) t.off += 600;
-    const s = S.s + t.off;
-    const h = height(s);
-    t.g.visible = h > 2.5 && Math.abs(s - RIVER) > 65 && under < .5 && Math.abs(s - cz) < near;
-    if (t.g.visible) {
-      const f = frame(s);
-      t.g.position.set(f.x + t.dir * -t.lane, .09, -s);
-      t.g.rotation.y = f.yaw + (t.dir > 0 ? 0 : Math.PI);
-    }
-  }
+  // traffic & city pedestrians loop around the train / explorer
+  updateCityTrafficAndPeds(dt, S.s, cz, near, under);
 
   for (const t of flyCars) {
     const f = t.f;
@@ -285,7 +284,7 @@ export function sync(dt) {
 
   const cloudDim = 1 - envState.rainIntensity * 0.45 - (envState.weatherKey === 'cloudy' ? 0.25 : 0);
   sun.intensity = t.si * (1 - under) * cloudDim;
-  hemi.intensity = t.hi * (1 - under) + .85 * under;
+  hemi.intensity = (t.hi * (1 - under) + .85 * under) * (settings.ambientLevel || 1.0);
   cabLight.intensity = under * 25 + night * 5;
   fogC.setHex(t.bot).lerp(DARK, under);
   scene.fog.color.copy(fogC);

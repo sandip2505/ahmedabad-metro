@@ -201,8 +201,40 @@ export const winMat = new THREE.MeshStandardMaterial({
 
 export const headMat = glow(0xfff6dd, 3.5);
 const rearMat = glow(0xfff6dd, .1);
-const tailOn = glow(0xff2a1a, 3);
+export const tailOn = glow(0xff2a1a, 3);
 const tailOff = glow(0x7a0d06, .15);
+
+const coachIdMats = ['C1', 'C2', 'C3'].map(c => new THREE.MeshBasicMaterial({
+  map: tex(256, 64, g => {
+    g.fillStyle = '#0f172a';
+    g.fillRect(0, 0, 256, 64);
+    g.fillStyle = '#eaf2ff';
+    g.font = 'bold 30px ui-monospace,monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(`AM-101 · ${c}`, 128, 34);
+  }),
+  toneMapped: false
+}));
+
+const routeMapMat = new THREE.MeshBasicMaterial({
+  map: tex(512, 96, g => {
+    g.fillStyle = '#f8fafc';
+    g.fillRect(0, 0, 512, 96);
+    g.fillStyle = '#0b57c4';
+    g.fillRect(20, 44, 472, 10);
+    for (let x = 28; x < 490; x += 32) {
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.arc(x, 49, 7, 0, 7);
+      g.fill();
+      g.strokeStyle = '#0b57c4';
+      g.lineWidth = 3;
+      g.stroke();
+    }
+  }),
+  toneMapped: false
+});
 
 export const DOOR_Z = [-6.9, -2.3, 2.3, 6.9];
 
@@ -263,6 +295,9 @@ function makeCar(k) {
     }
 
     plane(ext, nameMat, 3.4, .42, side * 1.475, 1.45, 0, ry);
+    plane(ext, coachIdMats[k], 1.25, .28, side * 1.475, 1.45, 5.2, ry);
+    // Interior route map strip above windows
+    plane(ext, routeMapMat, 2.5, .36, side * 1.38, 3.12, 0, -ry);
 
     for (const z of DOOR_Z) {
       box(ext, MAT.interior, .02, 2.05, 1.38, side * 1.455, 2.18, z, false);
@@ -291,16 +326,27 @@ function makeCar(k) {
   box(ext, MAT.steel, .9, .14, 3, 0, 3.95, 0);
   for (const x of [-.92, .92]) box(ext, MAT.steel, .05, .05, len, x, 3.86, mid, false);
 
-  /* saloon interior: floor, longitudinal benches, handrails & stanchions */
+  /* saloon interior: floor, longitudinal benches, handrails, hanging straps & PIDS */
   box(ext, MAT.floor, 2.5, .05, len - .6, 0, 1.12, mid, false);
   box(ext, MAT.lamp, .32, .03, len - 1.2, 0, 3.62, mid, false);
+  // Suspended interior PIDS & emergency board
+  box(ext, MAT.black, .95, .26, .08, 0, 3.35, 0, false);
+  plane(ext, destMat, .88, .19, 0, 3.35, .045, 0);
+  plane(ext, destMat, .88, .19, 0, 3.35, -.045, Math.PI);
   for (const s of [-1, 1]) {
     for (const bz of [-4.6, 0, 4.6]) {
       if ((front && bz < -7) || (rear && bz > 7)) continue;
       box(ext, MAT.blue, .46, .08, 2.4, s * 1.14, 1.54, bz, false); // seat bench
       box(ext, MAT.blue, .08, .48, 2.4, s * 1.34, 1.8, bz, false);  // backrest
+      box(ext, MAT.steel, .46, .16, .05, s * 1.14, 1.66, bz - 1.18, false); // armrest
+      box(ext, MAT.steel, .46, .16, .05, s * 1.14, 1.66, bz + 1.18, false);
     }
     cyl(ext, MAT.steel, .022, len - 1.6, s * .48, 3.12, mid, false).rotation.x = Math.PI / 2; // overhead rail
+    for (let sz = -6.5; sz <= 6.5; sz += 1.3) {
+      if ((front && sz < -7.2) || (rear && sz > 7.2)) continue;
+      box(ext, MAT.dark, .02, .18, .02, s * .48, 3.02, sz, false); // strap
+      box(ext, MAT.yellow, .03, .09, .09, s * .48, 2.89, sz, false); // grab handle
+    }
     for (const pz of [-5.8, -1.2, 1.2, 5.8]) {
       if ((front && pz < -7.5) || (rear && pz > 7.5)) continue;
       cyl(ext, MAT.steel, .022, 2.45, s * .48, 2.35, pz, false); // vertical stanchion
